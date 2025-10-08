@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAR - Módulo de Bar</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f8f8f8;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+        }
+        .bar-dashboard {
+            display: grid;
+            grid-template-columns: 2fr 1fr; /* Pedidos vs Inventario */
+            gap: 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        h1 {
+            grid-column: 1 / -1;
+            color: #0b5345; /* Verde Oscuro */
+            border-bottom: 3px solid #0b5345;
+            padding-bottom: 10px;
+        }
+        .orders-section {
+            grid-column: 1 / 2;
+        }
+        .inventory-section {
+            grid-column: 2 / 3;
+            background-color: #e8f8f5; /* Fondo más claro para inventario */
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+            border: 1px solid #0b5345;
+        }
+
+        /* --- Tabs de Estado (Pendientes / Listos) --- */
+        .status-tabs {
+            display: flex;
+            margin-bottom: 15px;
+        }
+        .status-tabs button {
+            padding: 10px 15px;
+            border: none;
+            background-color: #ddd;
+            cursor: pointer;
+            font-weight: bold;
+            flex-grow: 1;
+            transition: background-color 0.3s;
+        }
+        .status-tabs button.active {
+            background-color: #0b5345;
+            color: white;
+        }
+
+        /* --- Filtros por Categoría --- */
+        .category-filters {
+            margin-bottom: 15px;
+            padding: 10px;
+            background-color: #f0f4f7;
+            border-radius: 4px;
+        }
+        .category-filters button {
+            padding: 8px 12px;
+            margin-right: 10px;
+            border: 1px solid #3498db;
+            background-color: white;
+            color: #3498db;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .category-filters button.active {
+            background-color: #3498db;
+            color: white;
+        }
+        
+        /* --- Tarjeta de Pedido --- */
+        .order-card {
+            background-color: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+            margin-bottom: 15px;
+            padding: 15px;
+            border-left: 5px solid #f39c12; /* Naranja para Pendiente */
+        }
+        .order-card.served {
+            border-left-color: #27ae60; /* Verde para Servido */
+            opacity: 0.7;
+        }
+        .order-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 10px;
+            margin-bottom: 10px;
+        }
+        .order-id {
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #f39c12;
+        }
+        .order-details ul {
+            list-style: none;
+            padding: 0;
+        }
+        .order-details li {
+            padding: 5px 0;
+            border-bottom: 1px dotted #ccc;
+        }
+        .order-details .item-qty {
+            font-weight: bold;
+            margin-right: 10px;
+        }
+        .btn-serve {
+            padding: 8px 15px;
+            background-color: #1abc9c; /* Aguamarina */
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        .btn-serve:hover {
+            background-color: #48c9b0;
+        }
+        
+        /* --- Inventario --- */
+        .inventory-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid #ddd;
+        }
+        .inventory-item .stock {
+            font-weight: bold;
+        }
+        .low-stock {
+            color: #c0392b; /* Rojo para bajo stock */
+        }
+    </style>
+</head>
+<body>
+
+<div class="bar-dashboard">
+    <h1>Módulo de Bar 🍸</h1>
+
+    <div class="orders-section">
+        <div class="status-tabs">
+            <button id="tab-pending" class="active" onclick="setStatusFilter('PENDING')">Bebidas Pendientes</button>
+            <button id="tab-served" onclick="setStatusFilter('SERVED')">Bebidas Entregadas</button>
+        </div>
+
+        <div class="category-filters" id="category-filters">
+            <button data-filter="ALL" class="active" onclick="setCategoryFilter('ALL')">TODAS</button>
+            <button data-filter="COCKTAIL" onclick="setCategoryFilter('COCKTAIL')">Cócteles 🍹</button>
+            <button data-filter="BEER" onclick="setCategoryFilter('BEER')">Cervezas 🍺</button>
+            <button data-filter="SODA" onclick="setCategoryFilter('SODA')">Refrescos 🥤</button>
+        </div>
+
+        <div id="active-orders-container" class="order-list">
+            </div>
+    </div>
+
+    <div class="inventory-section">
+        <h3>Inventario de Bebidas y Licores</h3>
+        <div class="inventory-list" id="inventory-container">
+            </div>
+    </div>
+</div>
+
+<script>
+    // --- VARIABLES GLOBALES DE ESTADO ---
+    let currentStatusFilter = 'PENDING';
+    let currentCategoryFilter = 'ALL';
+
+    // --- SIMULACIÓN DE DATOS ---
+    let orders = [
+        { id: 201, table: 3, time: '09:45', status: 'PENDING', category: 'COCKTAIL', items: [{name: 'Mojito Clásico', qty: 2}, {name: 'Margarita', qty: 1}] },
+        { id: 202, table: 1, time: '09:50', status: 'PENDING', category: 'BEER', items: [{name: 'Cerveza Club Colombia', qty: 4}] },
+        { id: 203, table: 6, time: '09:30', status: 'SERVED', category: 'SODA', items: [{name: 'Agua con Gas', qty: 1}, {name: 'Coca-Cola', qty: 1}] },
+        { id: 204, table: 5, time: '09:55', status: 'PENDING', category: 'SODA', items: [{name: 'Limonada Natural', qty: 3}] },
+        { id: 205, table: 4, time: '10:00', status: 'PENDING', category: 'COCKTAIL', items: [{name: 'Ron con Cola', qty: 1}] },
+    ];
+
+    const inventory = [
+        { name: 'Ron Añejo', stock: 15, unit: 'botellas', low_threshold: 5 },
+        { name: 'Ginebra', stock: 8, unit: 'botellas', low_threshold: 4 },
+        { name: 'Jugo de Limón', stock: 3, unit: 'litros', low_threshold: 5 }, // Bajo Stock
+        { name: 'Cerveza Local', stock: 120, unit: 'unidades', low_threshold: 30 },
+        { name: 'Agua mineral', stock: 10, unit: 'cajas', low_threshold: 2 },
+    ];
+
+    // --- FUNCIONES DE FILTRADO Y RENDERIZADO DE ÓRDENES ---
+
+    function renderOrders() {
+        const container = document.getElementById('active-orders-container');
+        container.innerHTML = ''; // Limpiar
+
+        const filteredOrders = orders.filter(order => {
+            const statusMatch = order.status === currentStatusFilter;
+            const categoryMatch = currentCategoryFilter === 'ALL' || order.category === currentCategoryFilter;
+            return statusMatch && categoryMatch;
+        });
+
+        if (filteredOrders.length === 0) {
+            container.innerHTML = `<p style="text-align: center; color: #7f8c8d;">No hay pedidos de ${currentCategoryFilter !== 'ALL' ? currentCategoryFilter : 'esta categoría'} en estado ${currentStatusFilter === 'PENDING' ? 'Pendiente' : 'Servido'}.</p>`;
+            return;
+        }
+
+        filteredOrders.forEach(order => {
+            const itemsHTML = order.items.map(item => 
+                `<li><span class="item-qty">${item.qty}x</span> ${item.name}</li>`
+            ).join('');
+
+            const buttonHTML = order.status === 'PENDING' ? 
+                `<button class="btn-serve" onclick="markOrderServed(${order.id})">Marcar como Servido</button>` : '';
+
+            container.innerHTML += `
+                <div class="order-card ${order.status.toLowerCase()}">
+                    <div class="order-header">
+                        <span class="order-id">#${order.id} | Mesa ${order.table} (${order.category})</span>
+                        <span>${order.time}</span>
+                    </div>
+                    <div class="order-details">
+                        <ul>${itemsHTML}</ul>
+                    </div>
+                    ${buttonHTML}
+                </div>
+            `;
+        });
+    }
+
+    function setStatusFilter(status) {
+        currentStatusFilter = status;
+        
+        // Actualiza el estado visual de los tabs
+        document.querySelectorAll('.status-tabs button').forEach(btn => btn.classList.remove('active'));
+        document.getElementById(`tab-${status.toLowerCase()}`).classList.add('active');
+
+        // Al cambiar de estado, se resetea el filtro de categoría (opcional, pero ayuda a la claridad)
+        setCategoryFilter('ALL');
+    }
+    
+    function setCategoryFilter(category) {
+        currentCategoryFilter = category;
+
+        // Actualiza el estado visual de los filtros de categoría
+        document.querySelectorAll('.category-filters button').forEach(btn => btn.classList.remove('active'));
+        document.querySelector(`.category-filters button[data-filter="${category}"]`).classList.add('active');
+        
+        renderOrders();
+    }
+
+    async function markOrderServed(orderId) {
+        // En un entorno real, aquí se llamaría a un endpoint POST /bar/pedidos/{orderId}/servido
+        
+        const orderIndex = orders.findIndex(o => o.id === orderId);
+
+        if (orderIndex !== -1 && orders[orderIndex].status === 'PENDING') {
+            // SIMULACIÓN: Cambiar el estado y mover la orden
+            orders[orderIndex].status = 'SERVED';
+            orders[orderIndex].time = new Date().toLocaleTimeString('es-CO', {hour: '2-digit', minute: '2-digit'});
+            
+            alert(`✅ Pedido #${orderId} marcado como servido. Notificando al mesero.`);
+            
+            renderOrders(); // Re-renderizar la lista
+        }
+    }
+    
+    // --- FUNCIÓN DE RENDERIZADO DE INVENTARIO ---
+
+    function renderInventory() {
+        const container = document.getElementById('inventory-container');
+        container.innerHTML = '<h4>Stock Actual:</h4>';
+        
+        inventory.forEach(item => {
+            const isLowStock = item.stock < item.low_threshold;
+            const stockClass = isLowStock ? 'low-stock' : '';
+
+            container.innerHTML += `
+                <div class="inventory-item">
+                    <span>${item.name}</span>
+                    <span class="stock ${stockClass}">${item.stock} ${item.unit} ${isLowStock ? '(ALERTA)' : ''}</span>
+                </div>
+            `;
+        });
+    }
+
+    // --- INICIALIZACIÓN ---
+    document.addEventListener('DOMContentLoaded', () => {
+        // Inicializa con pedidos pendientes y todas las categorías
+        setStatusFilter('PENDING'); 
+        renderInventory();
+    });
+
+</script>
+
+</body>
+</html>

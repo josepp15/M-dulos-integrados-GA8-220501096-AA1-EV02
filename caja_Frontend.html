@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAR - Módulo de Caja</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            background-color: #f4f4f9;
+            display: flex;
+            justify-content: center;
+            padding: 20px;
+        }
+        .caja-container {
+            background-color: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            width: 100%;
+            max-width: 800px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+        }
+        h2 {
+            color: #333;
+            grid-column: 1 / -1;
+            border-bottom: 2px solid #ccc;
+            padding-bottom: 10px;
+        }
+        .order-summary, .payment-details {
+            padding: 20px;
+            border-radius: 8px;
+            background-color: #eef;
+        }
+        .order-list div {
+            display: flex;
+            justify-content: space-between;
+            padding: 5px 0;
+            border-bottom: 1px dashed #ddd;
+        }
+        .totals-section div {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            font-weight: bold;
+        }
+        .totals-section .total-a-pagar {
+            font-size: 1.4em;
+            color: #c0392b;
+            border-top: 2px solid #c0392b;
+            margin-top: 10px;
+            padding-top: 10px !important;
+        }
+        label {
+            display: block;
+            margin-top: 15px;
+            font-weight: bold;
+        }
+        input, select {
+            width: 95%;
+            padding: 10px;
+            margin-top: 5px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        button {
+            width: 100%;
+            padding: 15px;
+            margin-top: 25px;
+            background-color: #27ae60;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1.1em;
+            transition: background-color 0.3s;
+        }
+        button:hover {
+            background-color: #2ecc71;
+        }
+        #result-message {
+            grid-column: 1 / -1;
+            padding: 15px;
+            border-radius: 5px;
+            margin-top: 20px;
+            font-weight: bold;
+            display: none;
+        }
+        .success { background-color: #d4edda; color: #155724; }
+        .error { background-color: #f8d7da; color: #721c24; }
+    </style>
+</head>
+<body>
+
+<div class="caja-container">
+    <h2>Módulo de Caja - Procesamiento de Orden</h2>
+    
+    <div class="order-summary">
+        <h3>Orden #<span id="order-id">1001</span> - Mesa 5</h3>
+        <div class="order-list" id="order-items">
+            </div>
+
+        <div class="totals-section" id="calculation-results">
+            </div>
+        <button onclick="calcularCuenta()">Calcular Totales</button>
+    </div>
+
+    <div class="payment-details">
+        <h3>Detalles de Pago</h3>
+        
+        <label for="metodo-pago">Método de Pago:</label>
+        <select id="metodo-pago">
+            <option value="Efectivo">Efectivo</option>
+            <option value="Tarjeta">Tarjeta</option>
+            <option value="Online">Pago Online</option>
+        </select>
+
+        <label for="monto-pagado">Monto Pagado por Cliente (COP):</label>
+        <input type="number" id="monto-pagado" step="0.01" min="0" placeholder="Ej: 50000.00">
+
+        <label for="propina-registrada">Propina Registrada (COP):</label>
+        <input type="number" id="propina-registrada" step="0.01" min="0" value="0.00" placeholder="Propina">
+
+        <button id="cerrar-btn" onclick="cerrarOrden()">Cerrar Orden y Pagar</button>
+    </div>
+
+    <div id="result-message" style="display: none;"></div>
+
+</div>
+
+<script>
+    // URL BASE DEL BACKEND PYTHON (AJUSTAR SEGÚN TU CONFIGURACIÓN)
+    const BASE_URL = 'http://127.0.0.1:8000'; 
+    const ORDER_ID = 1001;
+
+    // SIMULACIÓN DE DATOS DE LA ORDEN (Lo normal sería obtener esto de otro endpoint)
+    const simulatedOrderItems = [
+        { name: "Hamburguesa Clásica", price: 25000.00, quantity: 2 },
+        { name: "Papas Fritas Grandes", price: 8000.00, quantity: 1 },
+        { name: "Gaseosa Coca-Cola", price: 4500.00, quantity: 3 }
+    ];
+
+    document.getElementById('order-id').textContent = ORDER_ID;
+
+    // Función para renderizar los ítems de la orden en el HTML
+    function renderOrderItems() {
+        const listContainer = document.getElementById('order-items');
+        listContainer.innerHTML = '';
+        simulatedOrderItems.forEach(item => {
+            const total = item.price * item.quantity;
+            listContainer.innerHTML += `
+                <div>
+                    <span>(${item.quantity}x) ${item.name}</span>
+                    <span>$ ${total.toLocaleString('es-CO')}</span>
+                </div>
+            `;
+        });
+    }
+
+    // Función que llama al endpoint de cálculo de cuenta (backend: /caja/calcular_cuenta)
+    async function calcularCuenta() {
+        const url = `${BASE_URL}/caja/calcular_cuenta`;
+        const itemsPayload = {
+            items: simulatedOrderItems.map(item => ({ price: item.price, quantity: item.quantity }))
+        };
+
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(itemsPayload)
+            });
+
+            const data = await response.json();
+            const resultsContainer = document.getElementById('calculation-results');
+            
+            if (response.ok) {
+                // RENDERIZAR LOS RESULTADOS OBTENIDOS DEL BACKEND
+                resultsContainer.innerHTML = `
+                    <div><span>Subtotal:</span><span>$ ${data.subtotal.toLocaleString('es-CO')}</span></div>
+                    <div><span>IVA (19%):</span><span>$ ${data.iva.toLocaleString('es-CO')}</span></div>
+                    <div><span>Propina Sugerida:</span><span>$ ${data.propina_sugerida.toLocaleString('es-CO')}</span></div>
+                    <div class="total-a-pagar"><span>TOTAL A PAGAR:</span><span>$ ${data.total_a_pagar.toLocaleString('es-CO')}</span></div>
+                `;
+                document.getElementById('result-message').style.display = 'none';
+                
+                // Asignar el total a la propina sugerida por defecto
+                document.getElementById('propina-registrada').value = data.propina_sugerida.toFixed(2);
+
+            } else {
+                mostrarMensaje('Error al calcular la cuenta: ' + (data.detail || 'Fallo de conexión.'), 'error');
+            }
+
+        } catch (error) {
+            mostrarMensaje('No se pudo conectar con el servicio de caja. Verifique el backend.', 'error');
+            console.error('Error de conexión:', error);
+        }
+    }
+
+    // Función que llama al endpoint de cierre de orden (backend: /caja/cerrar_orden)
+    async function cerrarOrden() {
+        const url = `${BASE_URL}/caja/cerrar_orden`;
+        const montoPagado = parseFloat(document.getElementById('monto-pagado').value);
+        const propinaRegistrada = parseFloat(document.getElementById('propina-registrada').value) || 0;
+        const metodoPago = document.getElementById('metodo-pago').value;
+
+        if (isNaN(montoPagado) || montoPagado <= 0) {
+            mostrarMensaje('Por favor, ingrese un monto pagado válido.', 'error');
+            return;
+        }
+
+        const cierrePayload = {
+            order_id: ORDER_ID,
+            total_pagado: montoPagado,
+            metodo_pago: metodoPago,
+            propina_registrada: propinaRegistrada
+        };
+
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(cierrePayload)
+            });
+
+            const data = await response.json();
+
+            if (response.ok) {
+                let mensaje = data.mensaje;
+                if (data.cambio_devuelto > 0) {
+                    mensaje += `<br>✅ **CAMBIO A DEVOLVER: $ ${data.cambio_devuelto.toLocaleString('es-CO')}**`;
+                }
+                mostrarMensaje(mensaje, 'success');
+                document.getElementById('cerrar-btn').disabled = true; // Deshabilitar después de cerrar
+
+            } else {
+                // Manejar errores de validación de negocio (monto insuficiente, etc.)
+                mostrarMensaje('Error al cerrar la orden: ' + (data.detail || 'Error desconocido.'), 'error');
+            }
+
+        } catch (error) {
+            mostrarMensaje('No se pudo conectar con el servicio de caja. Verifique el backend.', 'error');
+            console.error('Error en el cierre:', error);
+        }
+    }
+
+    // Función utilitaria para mostrar mensajes
+    function mostrarMensaje(mensaje, tipo) {
+        const msgElement = document.getElementById('result-message');
+        msgElement.className = tipo;
+        msgElement.innerHTML = mensaje;
+        msgElement.style.display = 'block';
+    }
+    
+    // Inicialización al cargar la página
+    document.addEventListener('DOMContentLoaded', () => {
+        renderOrderItems();
+        // Opcionalmente, puedes llamar a calcularCuenta() aquí para precargar los totales
+        // calcularCuenta();
+    });
+
+</script>
+
+</body>
+</html>

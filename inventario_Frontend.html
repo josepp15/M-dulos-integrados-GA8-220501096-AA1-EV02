@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAR - Módulo de Inventario</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script> <style>
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+        }
+        .inventario-dashboard {
+            display: grid;
+            grid-template-columns: 3fr 1fr; /* Panel principal y Movimientos/Alertas */
+            gap: 20px;
+            max-width: 1300px;
+            margin: 0 auto;
+        }
+        h1 {
+            grid-column: 1 / -1;
+            color: #16a085; /* Verde Menta */
+            border-bottom: 3px solid #1abc9c;
+            padding-bottom: 10px;
+        }
+        .main-panel, .side-panel {
+            background-color: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+        }
+        
+        /* --- Tabla de Productos --- */
+        .product-table table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+        .product-table th, .product-table td {
+            border: 1px solid #ddd;
+            padding: 10px;
+            text-align: left;
+        }
+        .product-table th {
+            background-color: #e8f8f5;
+            color: #16a085;
+            font-weight: 600;
+        }
+        .stock-min { color: #f39c12; font-weight: bold; } /* Stock Mínimo cerca */
+        .stock-alert { color: #c0392b; font-weight: bold; background-color: #fceceb; } /* Faltante */
+        
+        /* --- Alertas de Faltantes --- */
+        .alerts-section {
+            background-color: #fceceb;
+            border: 1px solid #c0392b;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .alerts-section h3 { color: #c0392b; margin-top: 0; }
+
+        /* --- Formulario de Movimientos --- */
+        .movement-form h3 { color: #34495e; }
+        .movement-form label { display: block; margin-top: 10px; font-weight: 500; }
+        .movement-form input, .movement-form select {
+            width: 100%;
+            padding: 10px;
+            margin-top: 5px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        .movement-form button {
+            width: 100%;
+            padding: 12px;
+            margin-top: 20px;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        .movement-form button:hover { background-color: #2980b9; }
+
+        /* --- Gráficos --- */
+        .charts-section {
+            margin-top: 20px;
+            padding: 15px;
+            border-top: 1px solid #ddd;
+        }
+    </style>
+</head>
+<body>
+
+<div class="inventario-dashboard">
+    <h1>Módulo de Inventario y Control de Stock 🛒</h1>
+
+    <div class="main-panel">
+        
+        <h2>Panel de Stock y Alertas</h2>
+        <div class="product-table" id="inventory-table-container">
+            </div>
+
+        <div class="charts-section">
+            <h2>Gráficos de Consumo Mensual</h2>
+            <div style="width: 100%; max-height: 350px;">
+                <canvas id="consumptionChart"></canvas>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="side-panel">
+        
+        <div class="alerts-section">
+            <h3>🚨 Alertas Críticas</h3>
+            <div id="alerts-list">
+                </div>
+        </div>
+
+        <div class="movement-form">
+            <h3>Registro de Entradas/Salidas</h3>
+            
+            <label for="insumo-select">Insumo:</label>
+            <select id="insumo-select">
+                </select>
+
+            <label for="tipo-movimiento">Tipo de Movimiento:</label>
+            <select id="tipo-movimiento">
+                <option value="ENTRADA">ENTRADA (Compra/Adición)</option>
+                <option value="SALIDA">SALIDA (Consumo/Desperdicio)</option>
+            </select>
+
+            <label for="cantidad-movimiento">Cantidad:</label>
+            <input type="number" id="cantidad-movimiento" min="0.01" step="0.01" required>
+            
+            <label for="razon-movimiento">Razón/Proveedor:</label>
+            <input type="text" id="razon-movimiento" required>
+
+            <button onclick="registrarMovimiento()">Registrar Movimiento</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- SIMULACIÓN DE DATOS ---
+    let inventoryData = [
+        { id: 1, name: 'Filete de Res', unit: 'kg', stock: 15.5, min_stock: 10.0, location: 'Cocina' },
+        { id: 2, name: 'Jugo de Limón', unit: 'Litros', stock: 2.0, min_stock: 5.0, location: 'Bar' }, // Faltante
+        { id: 3, name: 'Cerveza Club', unit: 'Unidades', stock: 50, min_stock: 20, location: 'Bar' },
+        { id: 4, name: 'Tomate', unit: 'kg', stock: 12.0, min_stock: 10.0, location: 'Cocina' }, // Stock Mínimo
+        { id: 5, name: 'Servilletas', unit: 'Paquetes', stock: 40, min_stock: 5, location: 'Caja' },
+    ];
+
+    const consumptionData = {
+        labels: ['Semana 1', 'Semana 2', 'Semana 3', 'Semana 4'],
+        data: [120, 150, 100, 180] // Consumo simulado en unidades/kg
+    };
+    
+    // --- FUNCIONES DE RENDERIZADO ---
+
+    function renderInventoryTable() {
+        const container = document.getElementById('inventory-table-container');
+        let tableHTML = `
+            <table>
+                <thead>
+                    <tr>
+                        <th>Insumo</th>
+                        <th>Ubicación</th>
+                        <th>Stock Actual</th>
+                        <th>Stock Mínimo</th>
+                        <th>Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+
+        inventoryData.forEach(item => {
+            let statusText = 'Normal';
+            let statusClass = '';
+
+            if (item.stock < item.min_stock) {
+                statusText = 'FALTANTE';
+                statusClass = 'stock-alert';
+            } else if (item.stock <= (item.min_stock * 1.5)) { // 150% del mínimo como advertencia
+                statusText = 'Cerca de Mínimo';
+                statusClass = 'stock-min';
+            }
+
+            tableHTML += `
+                <tr class="${statusClass}">
+                    <td>${item.name}</td>
+                    <td>${item.location}</td>
+                    <td>${item.stock.toFixed(2)} ${item.unit}</td>
+                    <td>${item.min_stock.toFixed(2)} ${item.unit}</td>
+                    <td>${statusText}</td>
+                </tr>
+            `;
+        });
+
+        tableHTML += `</tbody></table>`;
+        container.innerHTML = tableHTML;
+        renderAlerts(); // Actualiza las alertas después de la tabla
+    }
+
+    function renderAlerts() {
+        const alertsContainer = document.getElementById('alerts-list');
+        alertsContainer.innerHTML = '';
+        
+        const criticalAlerts = inventoryData.filter(item => item.stock < item.min_stock);
+
+        if (criticalAlerts.length === 0) {
+            alertsContainer.innerHTML = `<p style="color: #27ae60;">No hay faltantes críticos.</p>`;
+            return;
+        }
+
+        criticalAlerts.forEach(item => {
+            alertsContainer.innerHTML += `
+                <p>🚨 **${item.name}**: Faltan ${(item.min_stock - item.stock).toFixed(2)} ${item.unit}. (Actual: ${item.stock})</p>
+            `;
+        });
+    }
+
+    function renderMovementFormOptions() {
+        const select = document.getElementById('insumo-select');
+        select.innerHTML = '';
+        inventoryData.forEach(item => {
+            const option = document.createElement('option');
+            option.value = item.id;
+            option.textContent = `${item.name} (${item.location})`;
+            select.appendChild(option);
+        });
+    }
+
+    function renderConsumptionChart() {
+        const ctx = document.getElementById('consumptionChart').getContext('2d');
+        new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: consumptionData.labels,
+                datasets: [{
+                    label: 'Consumo Total (Unidades)',
+                    data: consumptionData.data,
+                    backgroundColor: [
+                        'rgba(26, 188, 156, 0.5)',
+                        'rgba(52, 152, 219, 0.5)',
+                        'rgba(241, 196, 15, 0.5)',
+                        'rgba(231, 76, 60, 0.5)'
+                    ],
+                    borderColor: [
+                        'rgba(26, 188, 156, 1)',
+                        'rgba(52, 152, 219, 1)',
+                        'rgba(241, 196, 15, 1)',
+                        'rgba(231, 76, 60, 1)'
+                    ],
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: {
+                        beginAtZero: true
+                    }
+                }
+            }
+        });
+    }
+
+    // --- FUNCIÓN DE MOVIMIENTOS ---
+
+    function registrarMovimiento() {
+        const insumoId = parseInt(document.getElementById('insumo-select').value);
+        const tipoMovimiento = document.getElementById('tipo-movimiento').value;
+        const cantidad = parseFloat(document.getElementById('cantidad-movimiento').value);
+        const razon = document.getElementById('razon-movimiento').value;
+
+        if (isNaN(cantidad) || cantidad <= 0 || razon === "") {
+            alert("Error: Ingrese una cantidad y razón válidas.");
+            return;
+        }
+
+        const itemIndex = inventoryData.findIndex(item => item.id === insumoId);
+        if (itemIndex === -1) return;
+
+        // --- LÓGICA DE NEGOCIO SIMULADA ---
+        if (tipoMovimiento === 'ENTRADA') {
+            inventoryData[itemIndex].stock += cantidad;
+            alert(`✅ ENTRADA Registrada: ${cantidad.toFixed(2)} ${inventoryData[itemIndex].unit} de ${inventoryData[itemIndex].name}. Proveedor: ${razon}.`);
+        } else if (tipoMovimiento === 'SALIDA') {
+            if (inventoryData[itemIndex].stock < cantidad) {
+                alert(`Error: No hay suficiente stock (${inventoryData[itemIndex].stock.toFixed(2)} ${inventoryData[itemIndex].unit}) para esta salida.`);
+                return;
+            }
+            inventoryData[itemIndex].stock -= cantidad;
+            alert(`✅ SALIDA Registrada: ${cantidad.toFixed(2)} ${inventoryData[itemIndex].unit} de ${inventoryData[itemIndex].name}. Razón: ${razon}.`);
+        }
+
+        // --- ACTUALIZAR VISTAS ---
+        renderInventoryTable();
+        // En un sistema real, aquí se llamaría a un endpoint POST /inventario/movimiento en el backend.
+        
+        // Limpiar formulario
+        document.getElementById('cantidad-movimiento').value = '';
+        document.getElementById('razon-movimiento').value = '';
+    }
+
+    // --- INICIALIZACIÓN ---
+    document.addEventListener('DOMContentLoaded', () => {
+        renderInventoryTable();
+        renderMovementFormOptions();
+        renderConsumptionChart();
+    });
+</script>
+
+</body>
+</html>
